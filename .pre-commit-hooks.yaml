@@ -1,0 +1,14 @@
+- id: diff-cheat-guard
+  name: diff-cheat-guard
+  description: Audit staged git diff for AI coding agent test-cheating, assertion dilution, and verification shortcuts.
+  entry: diff-cheat-guard --staged
+  language: python
+  pass_filenames: false
+  always_run: true
+- id: diff-cheat-guard-strict
+  name: diff-cheat-guard (strict)
+  description: Audit staged git diff and fail on medium-severity suppressions and stubs as well as high-severity test sabotage.
+  entry: diff-cheat-guard --staged --fail-on medium
+  language: python
+  pass_filenames: false
+  always_run: true

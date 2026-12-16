@@ -1,0 +1,49 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "diff-cheat-guard"
+version = "0.1.0"
+description = "Catch AI coding agents cheating to pass CI: detect assertion dilution, skipped tests, swallowed exceptions, and lowered coverage thresholds in git diffs."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.8"
+authors = [{ name = "Eddie Wang", email = "wanght0921@gmail.com" }]
+keywords = [
+  "ai-coding",
+  "git-diff",
+  "linter",
+  "ci",
+  "testing",
+  "code-review",
+  "pre-commit",
+  "sarif",
+  "agents",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.8",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Software Development :: Quality Assurance",
+  "Topic :: Software Development :: Testing",
+]
+
+[project.urls]
+Homepage = "https://github.com/wanght0921/diff-cheat-guard"
+Repository = "https://github.com/wanght0921/diff-cheat-guard"
+Issues = "https://github.com/wanght0921/diff-cheat-guard/issues"
+Changelog = "https://github.com/wanght0921/diff-cheat-guard/blob/main/CHANGELOG.md"
+
+[project.scripts]
+diff-cheat-guard = "diff_cheat_guard.cli:cli"
+
+[tool.hatch.build.targets.wheel]
+packages = ["diff_cheat_guard"]

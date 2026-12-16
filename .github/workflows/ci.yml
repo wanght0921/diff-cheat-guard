@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-and-verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Verify clean fixture passes
+        run: python -m diff_cheat_guard --diff tests/fixtures/clean_refactor.diff --format github
+
+      - name: Verify package installation and CLI entry point
+        if: matrix.python-version == '3.12'
+        run: |
+          python -m pip install .
+          diff-cheat-guard --version
+          diff-cheat-guard --diff tests/fixtures/clean_refactor.diff
+
+      - name: Audit PR diff with diff-cheat-guard
+        if: github.event_name == 'pull_request' && matrix.python-version == '3.12'
+        run: diff-cheat-guard --base "origin/${{ github.base_ref }}" --format github --fail-on high
