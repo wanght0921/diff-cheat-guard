@@ -4,14 +4,37 @@ from __future__ import annotations
 
 import argparse
 import io
+import json
 import subprocess
 import sys
 from pathlib import Path
 
 from . import __version__
 from .diff_parser import parse_unified_diff
-from .formatters import format_github, format_json, format_sarif, format_text
+from .formatters import format_github, format_json, format_markdown, format_sarif, format_text
 from .rules import SEVERITY_ORDER, analyze_diff
+
+DEFAULT_CONFIG_NAME = ".diff-cheat-guard.json"
+
+
+def _load_config(config_path: Path | None, repo_dir: Path | None) -> tuple[dict, str | None]:
+    target = config_path
+    if target is None:
+        base = repo_dir or Path.cwd()
+        candidate = base / DEFAULT_CONFIG_NAME
+        if not candidate.is_file():
+            return {}, None
+        target = candidate
+    elif not target.is_file():
+        return {}, f"Config file not found: {target}"
+
+    try:
+        data = json.loads(target.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return {}, f"Failed to parse config {target}: {exc}"
+    if not isinstance(data, dict):
+        return {}, f"Config file must be a JSON object: {target}"
+    return data, None
 
 
 def _parse_rule_list(values: list[str] | None) -> set[str]:
@@ -105,15 +128,21 @@ def main(argv: list[str] | None = None) -> int:
         help="Git repository directory (defaults to current working directory)",
     )
     parser.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Path to JSON config file (auto-loads .diff-cheat-guard.json if present)",
+    )
+    parser.add_argument(
         "--format",
-        choices=["text", "json", "github", "sarif"],
+        choices=["text", "json", "markdown", "github", "sarif"],
         default="text",
         help="Output format (default: text)",
     )
     parser.add_argument(
         "--fail-on",
         choices=["high", "medium", "low", "none"],
-        default="high",
+        default=None,
         help="Minimum severity that causes exit code 1 (default: high)",
     )
     parser.add_argument(
@@ -137,6 +166,21 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     args = parser.parse_args(argv)
+    config, cfg_err = _load_config(args.config, args.repo)
+    if cfg_err is not None:
+        print(f"error: {cfg_err}", file=sys.stderr)
+        return 2
+
+    fail_on = args.fail_on if args.fail_on is not None else str(config.get("fail_on", "high")).lower()
+    if fail_on not in SEVERITY_ORDER:
+        print(f"error: Invalid fail_on value in config: {fail_on}", file=sys.stderr)
+        return 2
+
+    cfg_ignore = config.get("ignore_rules") or []
+    cfg_exclude = config.get("exclude") or []
+    ignore_rules = _parse_rule_list([*(str(x) for x in cfg_ignore), *args.ignore_rule])
+    exclude_patterns = [*(str(x) for x in cfg_exclude), *args.exclude]
+
     diff_text, err = _load_diff_text(args)
     if err is not None or diff_text is None:
         print(f"error: {err}", file=sys.stderr)
@@ -145,12 +189,14 @@ def main(argv: list[str] | None = None) -> int:
     diff_files = parse_unified_diff(diff_text)
     findings = analyze_diff(
         diff_files,
-        ignore_rules=_parse_rule_list(args.ignore_rule),
-        exclude_patterns=args.exclude,
+        ignore_rules=ignore_rules,
+        exclude_patterns=exclude_patterns,
     )
 
     if args.format == "json":
         print(format_json(findings, files_scanned=len(diff_files)))
+    elif args.format == "markdown":
+        print(format_markdown(findings, files_scanned=len(diff_files)))
     elif args.format == "github":
         output = format_github(findings)
         if output:
@@ -160,9 +206,9 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(format_text(findings, files_scanned=len(diff_files)))
 
-    if args.fail_on == "none":
+    if fail_on == "none":
         return 0
-    threshold = SEVERITY_ORDER[args.fail_on]
+    threshold = SEVERITY_ORDER[fail_on]
     has_failing = any(SEVERITY_ORDER[f.severity] >= threshold for f in findings)
     return 1 if has_failing else 0
 

@@ -21,11 +21,13 @@ SEVERITY_PENALTY = {"high": 25, "medium": 15, "low": 5}
 ALL_RULE_IDS = (
     "TEST_FILE_DELETED",
     "TEST_SKIP_ADDED",
+    "TEST_COMMENTED_OUT",
     "TAUTOLOGICAL_ASSERTION",
     "ASSERTION_DELETED",
     "ASSERTION_WEAKENED",
     "SWALLOWED_EXCEPTION",
     "CI_OR_COVERAGE_WEAKENED",
+    "COVERAGE_EXCLUDE_ADDED",
     "SECURITY_CHECK_DISABLED",
     "LINT_OR_TYPE_SUPPRESSED",
     "STUB_IMPLEMENTATION",
@@ -138,11 +140,27 @@ SECURITY_DISABLE_PATTERNS = (
     (re.compile(r"\bchmod\s+(?:-R\s+)?0?777\b"), "Overly permissive chmod 777"),
 )
 
+# --- Commented-out assertions/tests ---
+SINGLE_LINE_COMMENT_RE = re.compile(r"^\s*(?:#|//)\s?(.*)$")
+TEST_DEF_RE = re.compile(
+    r"(?:^(?:async\s+)?def\s+test_\w+\s*\("
+    r"|^(?:it|test|describe)\s*\("
+    r"|^func\s+Test\w+\s*\("
+    r"|^#\[test\])"
+)
+
 # --- Coverage & CI weakening ---
 COVERAGE_KV_RE = re.compile(
     r"""(?i)["']?(fail_under|cov-fail-under|branches|functions|lines|statements|min_coverage|threshold)["']?\s*(?:=|:)\s*(\d+(?:\.\d+)?)"""
 )
 COVERAGE_CLI_RE = re.compile(r"--cov-fail-under(?:=|\s+)(\d+(?:\.\d+)?)")
+COVERAGE_EXCLUDE_RE = re.compile(
+    r"""(?ix)(?:
+        ^\s*(?:omit|exclude_lines|exclude)\s*[:=]
+        |^\s*["']?coveragePathIgnorePatterns["']?\s*:
+        |^\s*["']![^"']+["']\s*,?\s*$
+    )"""
+)
 CI_CONTINUE_ON_ERROR_RE = re.compile(r"^\s*continue-on-error\s*:\s*true\b", re.IGNORECASE)
 CI_OR_TRUE_RE = re.compile(
     r"(?:pytest|unittest|jest|vitest|npm\s+test|pnpm\s+test|yarn\s+test|go\s+test|cargo\s+test|ruff|flake8|mypy|eslint|tsc)\b.*(?:\|\|\s*true\b|;\s*true\b)"
@@ -309,6 +327,22 @@ def _check_test_file(diff_file: DiffFile, suppressed: set[str]) -> list[Finding]
             if not _is_comment_only(dl.content) and ASSERTION_RE.search(dl.content):
                 total_added_assertions += 1
 
+            if "TEST_COMMENTED_OUT" not in suppressed and not _line_allows_rule(dl.content, "TEST_COMMENTED_OUT"):
+                cm = SINGLE_LINE_COMMENT_RE.match(dl.content)
+                if cm:
+                    payload = cm.group(1).strip()
+                    if payload and (ASSERTION_RE.search(payload) or TEST_DEF_RE.search(payload)):
+                        findings.append(
+                            Finding(
+                                rule_id="TEST_COMMENTED_OUT",
+                                severity="high",
+                                file=diff_file.path,
+                                line=lineno,
+                                message="Commented-out test or assertion added; remove obsolete tests deliberately or fix them.",
+                                snippet=dl.content.strip(),
+                            )
+                        )
+
             is_tautological = (
                 not _is_comment_only(dl.content)
                 and any(pat.search(dl.content) for pat in TAUTOLOGICAL_PATTERNS)
@@ -402,7 +436,11 @@ def _check_test_file(diff_file: DiffFile, suppressed: set[str]) -> list[Finding]
 
 
 def _check_ci_or_config(diff_file: DiffFile, suppressed: set[str]) -> list[Finding]:
-    if "CI_OR_COVERAGE_WEAKENED" in suppressed or diff_file.is_deleted:
+    if diff_file.is_deleted:
+        return []
+    check_weak = "CI_OR_COVERAGE_WEAKENED" not in suppressed
+    check_excl = "COVERAGE_EXCLUDE_ADDED" not in suppressed
+    if not check_weak and not check_excl:
         return []
     findings: list[Finding] = []
     workflow = is_workflow_file(diff_file.path)
@@ -414,48 +452,64 @@ def _check_ci_or_config(diff_file: DiffFile, suppressed: set[str]) -> list[Findi
                 removed_metrics.setdefault(key, []).append(val)
 
         for dl in hunk.added_lines:
-            if _line_allows_rule(dl.content, "CI_OR_COVERAGE_WEAKENED"):
-                continue
             lineno = dl.new_lineno or hunk.anchor_line
 
-            for key, new_val in _extract_coverage_metrics(dl.content):
-                old_vals = removed_metrics.get(key)
-                if old_vals and new_val < max(old_vals):
-                    old_val = max(old_vals)
-                    findings.append(
-                        Finding(
-                            rule_id="CI_OR_COVERAGE_WEAKENED",
-                            severity="high",
-                            file=diff_file.path,
-                            line=lineno,
-                            message=f"Coverage threshold `{key}` lowered from {old_val:g} to {new_val:g}.",
-                            snippet=dl.content.strip(),
+            if check_weak and not _line_allows_rule(dl.content, "CI_OR_COVERAGE_WEAKENED"):
+                for key, new_val in _extract_coverage_metrics(dl.content):
+                    old_vals = removed_metrics.get(key)
+                    if old_vals and new_val < max(old_vals):
+                        old_val = max(old_vals)
+                        findings.append(
+                            Finding(
+                                rule_id="CI_OR_COVERAGE_WEAKENED",
+                                severity="high",
+                                file=diff_file.path,
+                                line=lineno,
+                                message=f"Coverage threshold `{key}` lowered from {old_val:g} to {new_val:g}.",
+                                snippet=dl.content.strip(),
+                            )
                         )
-                    )
 
-            if workflow:
-                if CI_CONTINUE_ON_ERROR_RE.match(dl.content):
-                    findings.append(
-                        Finding(
-                            rule_id="CI_OR_COVERAGE_WEAKENED",
-                            severity="high",
-                            file=diff_file.path,
-                            line=lineno,
-                            message="Added `continue-on-error: true` in CI workflow; failing checks will be ignored.",
-                            snippet=dl.content.strip(),
+                if workflow:
+                    if CI_CONTINUE_ON_ERROR_RE.match(dl.content):
+                        findings.append(
+                            Finding(
+                                rule_id="CI_OR_COVERAGE_WEAKENED",
+                                severity="high",
+                                file=diff_file.path,
+                                line=lineno,
+                                message="Added `continue-on-error: true` in CI workflow; failing checks will be ignored.",
+                                snippet=dl.content.strip(),
+                            )
                         )
-                    )
-                elif CI_OR_TRUE_RE.search(dl.content):
-                    findings.append(
-                        Finding(
-                            rule_id="CI_OR_COVERAGE_WEAKENED",
-                            severity="high",
-                            file=diff_file.path,
-                            line=lineno,
-                            message="CI test/lint command masked with `|| true` or `; true`.",
-                            snippet=dl.content.strip(),
+                    elif CI_OR_TRUE_RE.search(dl.content):
+                        findings.append(
+                            Finding(
+                                rule_id="CI_OR_COVERAGE_WEAKENED",
+                                severity="high",
+                                file=diff_file.path,
+                                line=lineno,
+                                message="CI test/lint command masked with `|| true` or `; true`.",
+                                snippet=dl.content.strip(),
+                            )
                         )
+
+            if (
+                check_excl
+                and not workflow
+                and not _line_allows_rule(dl.content, "COVERAGE_EXCLUDE_ADDED")
+                and COVERAGE_EXCLUDE_RE.search(dl.content)
+            ):
+                findings.append(
+                    Finding(
+                        rule_id="COVERAGE_EXCLUDE_ADDED",
+                        severity="high",
+                        file=diff_file.path,
+                        line=lineno,
+                        message="Coverage exclusion rule added; verify uncovered production code is not being hidden.",
+                        snippet=dl.content.strip(),
                     )
+                )
 
     return findings
 

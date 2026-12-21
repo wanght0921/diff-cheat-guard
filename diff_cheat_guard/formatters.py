@@ -62,6 +62,33 @@ def format_json(findings: list[Finding], files_scanned: int) -> str:
     return json.dumps(payload, ensure_ascii=False, indent=2)
 
 
+def format_markdown(findings: list[Finding], files_scanned: int) -> str:
+    """Format findings as a concise Markdown summary for PR comments or GITHUB_STEP_SUMMARY."""
+    score = compute_integrity_score(findings)
+    if not findings:
+        return (
+            f"### diff-cheat-guard: PASS ({score}/100)\n\n"
+            f"Scanned {files_scanned} changed file(s) with 0 suspicious shortcuts."
+        )
+
+    high_count = sum(1 for f in findings if f.severity == "high")
+    med_count = sum(1 for f in findings if f.severity == "medium")
+    low_count = sum(1 for f in findings if f.severity == "low")
+    lines = [
+        f"### diff-cheat-guard: {len(findings)} finding(s) ({score}/100)",
+        "",
+        f"Scanned {files_scanned} changed file(s) — high: `{high_count}`, medium: `{med_count}`, low: `{low_count}`.",
+        "",
+        "| Severity | Location | Rule | Message |",
+        "| --- | --- | --- | --- |",
+    ]
+    for item in findings:
+        msg = item.message.replace("|", "\\|").replace("\n", " ")
+        loc = f"`{item.file}:{item.line}`"
+        lines.append(f"| `{item.severity}` | {loc} | `{item.rule_id}` | {msg} |")
+    return "\n".join(lines)
+
+
 def format_github(findings: list[Finding]) -> str:
     lines: list[str] = []
     for item in findings:
