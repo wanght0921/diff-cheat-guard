@@ -11,7 +11,7 @@ from .rules import (
     compute_integrity_score,
 )
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "ALL_RULE_IDS",

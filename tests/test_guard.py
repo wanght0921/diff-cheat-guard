@@ -182,6 +182,53 @@ class TestDiffCheatGuard(unittest.TestCase):
             code = main(["--diff", "-", "--fail-on", "medium", "--ignore-rule", "LINT_OR_TYPE_SUPPRESSED"])
         self.assertEqual(code, 0)
 
+    def test_detects_commented_out_tests_and_coverage_exclusions(self):
+        comment_diff = (
+            "diff --git a/tests/test_api.py b/tests/test_api.py\n"
+            "--- a/tests/test_api.py\n"
+            "+++ b/tests/test_api.py\n"
+            "@@ -1,3 +1,5 @@\n"
+            "+# def test_legacy():\n"
+            "+# assert response.status_code == 200\n"
+            "+# regular explanatory comment\n"
+        )
+        findings = analyze_diff(parse_unified_diff(comment_diff))
+        self.assertEqual([f.rule_id for f in findings], ["TEST_COMMENTED_OUT", "TEST_COMMENTED_OUT"])
+
+        cov_diff = (
+            "diff --git a/pyproject.toml b/pyproject.toml\n"
+            "--- a/pyproject.toml\n"
+            "+++ b/pyproject.toml\n"
+            "@@ -1,2 +1,4 @@\n"
+            "+[tool.coverage.run]\n"
+            "+omit = ['src/hard_module.py']\n"
+        )
+        cov_findings = analyze_diff(parse_unified_diff(cov_diff))
+        self.assertEqual([f.rule_id for f in cov_findings], ["COVERAGE_EXCLUDE_ADDED"])
+
+    def test_markdown_format_and_config_file(self):
+        cheat_patch = str(FIXTURES_DIR / "cheat_python.diff")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = main(["--diff", cheat_patch, "--format", "markdown", "--fail-on", "none"])
+        self.assertEqual(code, 0)
+        self.assertIn("| Severity | Location | Rule | Message |", out.getvalue())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / ".diff-cheat-guard.json"
+            cfg.write_text(json.dumps({"fail_on": "high", "ignore_rules": ["LINT_OR_TYPE_SUPPRESSED"], "exclude": ["vendor/*"]}), encoding="utf-8")
+            patch = (
+                "diff --git a/vendor/gen.py b/vendor/gen.py\n"
+                "--- a/vendor/gen.py\n"
+                "+++ b/vendor/gen.py\n"
+                "@@ -1 +1,2 @@\n"
+                "+except Exception: pass\n"
+            )
+            out = io.StringIO()
+            with mock.patch.object(sys, "stdin", io.StringIO(patch)), contextlib.redirect_stdout(out):
+                code = main(["--config", str(cfg), "--diff", "-"])
+            self.assertEqual(code, 0)
+
     def test_real_git_repo_staged_mode(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             repo = Path(tmpdir)

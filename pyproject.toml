@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "diff-cheat-guard"
-version = "0.1.0"
+version = "0.2.0"
 description = "Catch AI coding agents cheating to pass CI: detect assertion dilution, skipped tests, swallowed exceptions, and lowered coverage thresholds in git diffs."
 readme = "README.md"
 license = { text = "MIT" }

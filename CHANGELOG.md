@@ -2,6 +2,17 @@
 
 All notable changes to `diff-cheat-guard` are documented in this file.
 
+## [v0.2.0] - 2026-12-21
+
+### Added
+- `TEST_COMMENTED_OUT` rule (high): flags commented-out assertions or test definitions added in test files.
+- `COVERAGE_EXCLUDE_ADDED` rule (high): flags newly added coverage exclusions (`omit`, `exclude_lines`, `coveragePathIgnorePatterns`, negated globs) in coverage config files.
+- `--format markdown` output for PR comments and `$GITHUB_STEP_SUMMARY`.
+- Project config loading via `.diff-cheat-guard.json` (auto-discovered or passed with `--config`) supporting `fail_on`, `ignore_rules`, and `exclude`.
+
+### Changed
+- Upgraded GitHub Actions workflow to `actions/checkout@v7` and `actions/setup-python@v7`, and added a PR summary table step.
+
 ## [v0.1.0] - 2026-12-16
 
 ### Added

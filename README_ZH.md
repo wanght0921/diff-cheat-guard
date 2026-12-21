@@ -96,9 +96,13 @@ git diff origin/main...HEAD | diff-cheat-guard --diff -
 # 严格模式：中危问题（屏蔽类型/lint 检查、占位桩代码）同样返回退出码 1
 diff-cheat-guard --staged --fail-on medium
 
-# 支持 text、json、github（PR 行内注解）、sarif（GitHub 代码扫描）四种输出
+# 支持 text、json、markdown（PR 摘要表）、github（PR 行内注解）、sarif（GitHub 代码扫描）五种输出
+diff-cheat-guard --base origin/main --format markdown >> "$GITHUB_STEP_SUMMARY"
 diff-cheat-guard --base origin/main --format github
 diff-cheat-guard --base origin/main --format sarif > results.sarif
+
+# 自动读取根目录 .diff-cheat-guard.json 配置（也可用 --config 指定）
+diff-cheat-guard --config .diff-cheat-guard.json --staged
 
 # 临时跳过指定规则或排除生成目录
 diff-cheat-guard --ignore-rule LINT_OR_TYPE_SUPPRESSED --exclude "vendor/*"
@@ -106,7 +110,7 @@ diff-cheat-guard --ignore-rule LINT_OR_TYPE_SUPPRESSED --exclude "vendor/*"
 
 退出码：`0` 表示未达到 `--fail-on` 拦截级别（默认 `high`），`1` 表示命中拦截，`2` 表示 `git` 执行失败或文件读取出错。
 
-## 内置 10 条检测规则
+## 内置 12 条检测规则
 
 覆盖 **Python、JavaScript/TypeScript、Go、Rust、Java/Kotlin** 以及常见 **CI 与覆盖率配置**：
 
@@ -114,11 +118,13 @@ diff-cheat-guard --ignore-rule LINT_OR_TYPE_SUPPRESSED --exclude "vendor/*"
 | --- | --- | --- |
 | `TEST_FILE_DELETED` | `high` | 整份测试文件被删除 |
 | `TEST_SKIP_ADDED` | `high` | 新增 `@pytest.mark.skip`、`xfail`、`unittest.skip`、`it.skip`、`it.only`、`t.Skip`、`#[ignore]`、`@Disabled` |
+| `TEST_COMMENTED_OUT` | `high` | 在测试文件中新增被注释掉的断言或测试函数 |
 | `TAUTOLOGICAL_ASSERTION` | `high` | 新增恒真断言（如 `assert True`、`expect(true).toBe(true)`、`assert!(true)`） |
 | `ASSERTION_DELETED` | `high` | 被修改的测试文件中断言数量净减少（删掉多于新增） |
 | `ASSERTION_WEAKENED` | `high` | 同一 Diff 块内把精确值断言替换为非空/真值弱断言（断言稀释） |
 | `SWALLOWED_EXCEPTION` | `high` | 新增空 `except: pass`、`except Exception: pass` 或空 `catch {}` 吞异常 |
 | `CI_OR_COVERAGE_WEAKENED` | `high` | 调低覆盖率阈值（`fail_under`、`--cov-fail-under` 等）或在 CI 中加入 `continue-on-error: true` / `\|\| true` |
+| `COVERAGE_EXCLUDE_ADDED` | `high` | 在覆盖率配置中新增 `omit`、`exclude_lines`、`coveragePathIgnorePatterns` 或排除通配符 |
 | `SECURITY_CHECK_DISABLED` | `high` | 新增 `verify=False`、`rejectUnauthorized: false`、`NODE_TLS_REJECT_UNAUTHORIZED=0`、`InsecureSkipVerify: true` 或 `chmod 777` |
 | `LINT_OR_TYPE_SUPPRESSED` | `medium` | 新增 `# type: ignore`、`# noqa`、`# nosec`、`# pragma: no cover`、`@ts-ignore`、`eslint-disable`、`//nolint`、`#[allow(...)]` |
 | `STUB_IMPLEMENTATION` | `medium` | 在业务代码中新增 `raise NotImplementedError`、`todo!()`、`unimplemented!()` 等未完成桩代码（自动豁免 `@abstractmethod`） |
@@ -143,10 +149,10 @@ jobs:
   audit-diff:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: pip install git+https://github.com/wanght0921/diff-cheat-guard.git

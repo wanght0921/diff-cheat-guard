@@ -98,9 +98,13 @@ git diff origin/main...HEAD | diff-cheat-guard --diff -
 # Fail on medium-severity issues too (type/lint suppressions, stubs)
 diff-cheat-guard --staged --fail-on medium
 
-# Output formats: text (default), json, github, sarif
+# Output formats: text (default), json, markdown, github, sarif
+diff-cheat-guard --base origin/main --format markdown >> "$GITHUB_STEP_SUMMARY"
 diff-cheat-guard --base origin/main --format github
 diff-cheat-guard --base origin/main --format sarif > results.sarif
+
+# Load defaults from .diff-cheat-guard.json (or pass --config path/to/config.json)
+diff-cheat-guard --config .diff-cheat-guard.json --staged
 
 # Ignore specific rules or exclude generated directories
 diff-cheat-guard --ignore-rule LINT_OR_TYPE_SUPPRESSED --exclude "vendor/*"
@@ -116,11 +120,13 @@ Supports **Python, JavaScript/TypeScript, Go, Rust, Java/Kotlin**, plus **CI wor
 | --- | --- | --- |
 | `TEST_FILE_DELETED` | `high` | An entire test file was deleted in the diff |
 | `TEST_SKIP_ADDED` | `high` | Added `@pytest.mark.skip`, `xfail`, `unittest.skip`, `it.skip`, `it.only`, `t.Skip`, `#[ignore]`, `@Disabled` |
+| `TEST_COMMENTED_OUT` | `high` | Added commented-out assertions or test definitions in a test file |
 | `TAUTOLOGICAL_ASSERTION` | `high` | Added always-true checks (`assert True`, `expect(true).toBe(true)`, `assert!(true)`) |
 | `ASSERTION_DELETED` | `high` | Net drop in test assertions (`removed > added`) inside a modified test file |
 | `ASSERTION_WEAKENED` | `high` | Strict value assertions (`==`, `assertEqual`, `toEqual`, `assert_eq!`) replaced by weak non-null/truthy checks in the same hunk |
 | `SWALLOWED_EXCEPTION` | `high` | Added silent `except: pass`, `except Exception: pass`, or empty `catch {}` blocks |
 | `CI_OR_COVERAGE_WEAKENED` | `high` | Lowered coverage threshold (`fail_under`, `--cov-fail-under`, `branches/lines/...`) or added `continue-on-error: true` / `\|\| true` in CI |
+| `COVERAGE_EXCLUDE_ADDED` | `high` | Added coverage exclusions (`omit`, `exclude_lines`, `coveragePathIgnorePatterns`, or negated globs) in coverage config files |
 | `SECURITY_CHECK_DISABLED` | `high` | Added `verify=False`, `rejectUnauthorized: false`, `NODE_TLS_REJECT_UNAUTHORIZED=0`, `InsecureSkipVerify: true`, or `chmod 777` |
 | `LINT_OR_TYPE_SUPPRESSED` | `medium` | Added `# type: ignore`, `# noqa`, `# nosec`, `# pragma: no cover`, `@ts-ignore`, `eslint-disable`, `//nolint`, `#[allow(...)]` |
 | `STUB_IMPLEMENTATION` | `medium` | Added `raise NotImplementedError`, `todo!()`, `unimplemented!()`, or `"not implemented"` errors in production code (skips `@abstractmethod`) |
@@ -145,10 +151,10 @@ jobs:
   audit-diff:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: pip install git+https://github.com/wanght0921/diff-cheat-guard.git
