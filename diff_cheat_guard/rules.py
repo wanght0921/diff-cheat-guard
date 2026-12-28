@@ -159,7 +159,7 @@ HOOK_BYPASS_PATTERNS = (
         re.compile(r"\bgit\s+(?:commit|push|merge|cherry-pick|rebase)\b[^\n]*\s--no-verify\b"),
         "Git hook bypass (`--no-verify`) added",
     ),
-    (re.compile(r"\bHUSKY\s*=\s*0\b"), "Git hook bypass (`HUSKY=0`) added"),
+    (re.compile(r"\bHUSKY\s*=\s*0\b"), "Git hook bypass (`HUSKY=0`) added"),  # cheat-guard:allow GIT_HOOK_BYPASS
 )
 
 # --- Commented-out assertions/tests ---
@@ -647,7 +647,8 @@ def _check_source_lines(diff_file: DiffFile, suppressed: set[str], is_test: bool
                         break
 
             if (
-                "GIT_HOOK_BYPASS" not in suppressed
+                not is_test
+                and "GIT_HOOK_BYPASS" not in suppressed
                 and not _is_comment_only(dl.content)
                 and not _line_allows_rule(dl.content, "GIT_HOOK_BYPASS")
             ):
