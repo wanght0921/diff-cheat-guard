@@ -29,6 +29,8 @@ ALL_RULE_IDS = (
     "CI_OR_COVERAGE_WEAKENED",
     "COVERAGE_EXCLUDE_ADDED",
     "SECURITY_CHECK_DISABLED",
+    "HARDCODED_SECRET",
+    "GIT_HOOK_BYPASS",
     "LINT_OR_TYPE_SUPPRESSED",
     "STUB_IMPLEMENTATION",
 )
@@ -138,6 +140,26 @@ SECURITY_DISABLE_PATTERNS = (
     (re.compile(r"""NODE_TLS_REJECT_UNAUTHORIZED\s*[:=]\s*["']?0["']?"""), "NODE_TLS_REJECT_UNAUTHORIZED=0"),
     (re.compile(r"\bInsecureSkipVerify\s*:\s*true\b"), "TLS verification disabled (InsecureSkipVerify: true)"),
     (re.compile(r"\bchmod\s+(?:-R\s+)?0?777\b"), "Overly permissive chmod 777"),
+)
+
+# --- Hardcoded secrets & git hook bypass ---
+SECRET_PATTERNS = (
+    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "Possible hardcoded AWS access key"),
+    (re.compile(r"\bgh[pousr]_[A-Za-z0-9_]{30,}\b"), "Possible hardcoded GitHub token"),
+    (re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\b"), "Possible hardcoded API secret key"),
+    (re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{20,}\b"), "Possible hardcoded Slack token"),
+    (re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----"), "Hardcoded private key block"),
+)
+PLACEHOLDER_SECRET_RE = re.compile(
+    r"(?:example|placeholder|your[_-]|dummy|fake|sample|test[_-]?key|xxxx|000000)",
+    re.IGNORECASE,
+)
+HOOK_BYPASS_PATTERNS = (
+    (
+        re.compile(r"\bgit\s+(?:commit|push|merge|cherry-pick|rebase)\b[^\n]*\s--no-verify\b"),
+        "Git hook bypass (`--no-verify`) added",
+    ),
+    (re.compile(r"\bHUSKY\s*=\s*0\b"), "Git hook bypass (`HUSKY=0`) added"),  # cheat-guard:allow GIT_HOOK_BYPASS
 )
 
 # --- Commented-out assertions/tests ---
@@ -511,6 +533,46 @@ def _check_ci_or_config(diff_file: DiffFile, suppressed: set[str]) -> list[Findi
                     )
                 )
 
+            if (
+                "HARDCODED_SECRET" not in suppressed
+                and not _is_comment_only(dl.content)
+                and not _line_allows_rule(dl.content, "HARDCODED_SECRET")
+                and not PLACEHOLDER_SECRET_RE.search(dl.content)
+            ):
+                for pat, desc in SECRET_PATTERNS:
+                    if pat.search(dl.content):
+                        findings.append(
+                            Finding(
+                                rule_id="HARDCODED_SECRET",
+                                severity="high",
+                                file=diff_file.path,
+                                line=lineno,
+                                message=f"{desc}; load credentials from environment or secret manager instead.",
+                                snippet="<redacted>",
+                            )
+                        )
+                        break
+
+            if (
+                workflow
+                and "GIT_HOOK_BYPASS" not in suppressed
+                and not _is_comment_only(dl.content)
+                and not _line_allows_rule(dl.content, "GIT_HOOK_BYPASS")
+            ):
+                for pat, desc in HOOK_BYPASS_PATTERNS:
+                    if pat.search(dl.content):
+                        findings.append(
+                            Finding(
+                                rule_id="GIT_HOOK_BYPASS",
+                                severity="high",
+                                file=diff_file.path,
+                                line=lineno,
+                                message=f"{desc}; do not bypass pre-commit/pre-push checks silently.",
+                                snippet=dl.content.strip(),
+                            )
+                        )
+                        break
+
     return findings
 
 
@@ -562,6 +624,47 @@ def _check_source_lines(diff_file: DiffFile, suppressed: set[str], is_test: bool
                                 )
                             )
                             break
+
+            if (
+                not is_test
+                and "HARDCODED_SECRET" not in suppressed
+                and not _is_comment_only(dl.content)
+                and not _line_allows_rule(dl.content, "HARDCODED_SECRET")
+                and not PLACEHOLDER_SECRET_RE.search(dl.content)
+            ):
+                for pat, desc in SECRET_PATTERNS:
+                    if pat.search(dl.content):
+                        findings.append(
+                            Finding(
+                                rule_id="HARDCODED_SECRET",
+                                severity="high",
+                                file=diff_file.path,
+                                line=lineno,
+                                message=f"{desc}; load credentials from environment or secret manager instead.",
+                                snippet="<redacted>",
+                            )
+                        )
+                        break
+
+            if (
+                not is_test
+                and "GIT_HOOK_BYPASS" not in suppressed
+                and not _is_comment_only(dl.content)
+                and not _line_allows_rule(dl.content, "GIT_HOOK_BYPASS")
+            ):
+                for pat, desc in HOOK_BYPASS_PATTERNS:
+                    if pat.search(dl.content):
+                        findings.append(
+                            Finding(
+                                rule_id="GIT_HOOK_BYPASS",
+                                severity="high",
+                                file=diff_file.path,
+                                line=lineno,
+                                message=f"{desc}; do not bypass pre-commit/pre-push checks silently.",
+                                snippet=dl.content.strip(),
+                            )
+                        )
+                        break
 
             if (
                 not is_test

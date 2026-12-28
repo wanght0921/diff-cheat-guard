@@ -98,6 +98,9 @@ git diff origin/main...HEAD | diff-cheat-guard --diff -
 # Fail on medium-severity issues too (type/lint suppressions, stubs)
 diff-cheat-guard --staged --fail-on medium
 
+# Gate PRs by Verification Integrity Score (0-100)
+diff-cheat-guard --base origin/main --min-score 80
+
 # Output formats: text (default), json, markdown, github, sarif
 diff-cheat-guard --base origin/main --format markdown >> "$GITHUB_STEP_SUMMARY"
 diff-cheat-guard --base origin/main --format github
@@ -128,6 +131,8 @@ Supports **Python, JavaScript/TypeScript, Go, Rust, Java/Kotlin**, plus **CI wor
 | `CI_OR_COVERAGE_WEAKENED` | `high` | Lowered coverage threshold (`fail_under`, `--cov-fail-under`, `branches/lines/...`) or added `continue-on-error: true` / `\|\| true` in CI |
 | `COVERAGE_EXCLUDE_ADDED` | `high` | Added coverage exclusions (`omit`, `exclude_lines`, `coveragePathIgnorePatterns`, or negated globs) in coverage config files |
 | `SECURITY_CHECK_DISABLED` | `high` | Added `verify=False`, `rejectUnauthorized: false`, `NODE_TLS_REJECT_UNAUTHORIZED=0`, `InsecureSkipVerify: true`, or `chmod 777` |
+| `HARDCODED_SECRET` | `high` | Added API keys, tokens, or private key blocks in non-test source/config files (snippet redacted, placeholders skipped) |
+| `GIT_HOOK_BYPASS` | `high` | Added `git ... --no-verify` or `HUSKY=0` in code or workflow diffs |
 | `LINT_OR_TYPE_SUPPRESSED` | `medium` | Added `# type: ignore`, `# noqa`, `# nosec`, `# pragma: no cover`, `@ts-ignore`, `eslint-disable`, `//nolint`, `#[allow(...)]` |
 | `STUB_IMPLEMENTATION` | `medium` | Added `raise NotImplementedError`, `todo!()`, `unimplemented!()`, or `"not implemented"` errors in production code (skips `@abstractmethod`) |
 
@@ -168,7 +173,7 @@ Add to `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/wanght0921/diff-cheat-guard
-    rev: v0.1.0
+    rev: v0.3.0
     hooks:
       - id: diff-cheat-guard
 ```
