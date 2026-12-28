@@ -12,7 +12,7 @@ from pathlib import Path
 from . import __version__
 from .diff_parser import parse_unified_diff
 from .formatters import format_github, format_json, format_markdown, format_sarif, format_text
-from .rules import SEVERITY_ORDER, analyze_diff
+from .rules import SEVERITY_ORDER, analyze_diff, compute_integrity_score
 
 DEFAULT_CONFIG_NAME = ".diff-cheat-guard.json"
 
@@ -50,7 +50,7 @@ def _parse_rule_list(values: list[str] | None) -> set[str]:
 
 
 def _run_git_diff(git_args: list[str], cwd: Path | None = None) -> tuple[str | None, str | None]:
-    cmd = ["git", "diff", "--unified=3", "--no-color", "--no-ext-diff", *git_args]
+    cmd = ["git", "-c", "core.quotepath=false", "diff", "--unified=3", "--no-color", "--no-ext-diff", *git_args]
     try:
         proc = subprocess.run(
             cmd,
@@ -146,6 +146,13 @@ def main(argv: list[str] | None = None) -> int:
         help="Minimum severity that causes exit code 1 (default: high)",
     )
     parser.add_argument(
+        "--min-score",
+        type=int,
+        default=None,
+        metavar="SCORE",
+        help="Fail with exit code 1 if Integrity Score falls below SCORE (0-100)",
+    )
+    parser.add_argument(
         "--ignore-rule",
         action="append",
         default=[],
@@ -175,6 +182,14 @@ def main(argv: list[str] | None = None) -> int:
     if fail_on not in SEVERITY_ORDER:
         print(f"error: Invalid fail_on value in config: {fail_on}", file=sys.stderr)
         return 2
+
+    raw_min_score = args.min_score if args.min_score is not None else config.get("min_score")
+    min_score: int | None = None
+    if raw_min_score is not None:
+        if isinstance(raw_min_score, bool) or not isinstance(raw_min_score, int) or not (0 <= raw_min_score <= 100):
+            print(f"error: min_score must be an integer between 0 and 100: {raw_min_score}", file=sys.stderr)
+            return 2
+        min_score = raw_min_score
 
     cfg_ignore = config.get("ignore_rules") or []
     cfg_exclude = config.get("exclude") or []
@@ -206,11 +221,12 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(format_text(findings, files_scanned=len(diff_files)))
 
-    if fail_on == "none":
-        return 0
-    threshold = SEVERITY_ORDER[fail_on]
-    has_failing = any(SEVERITY_ORDER[f.severity] >= threshold for f in findings)
-    return 1 if has_failing else 0
+    severity_failed = False
+    if fail_on != "none":
+        threshold = SEVERITY_ORDER[fail_on]
+        severity_failed = any(SEVERITY_ORDER[f.severity] >= threshold for f in findings)
+    score_failed = min_score is not None and compute_integrity_score(findings) < min_score
+    return 1 if (severity_failed or score_failed) else 0
 
 
 def cli() -> None:

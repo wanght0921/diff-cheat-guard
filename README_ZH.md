@@ -96,6 +96,9 @@ git diff origin/main...HEAD | diff-cheat-guard --diff -
 # 严格模式：中危问题（屏蔽类型/lint 检查、占位桩代码）同样返回退出码 1
 diff-cheat-guard --staged --fail-on medium
 
+# 按验证完整性评分拦截（0-100）
+diff-cheat-guard --base origin/main --min-score 80
+
 # 支持 text、json、markdown（PR 摘要表）、github（PR 行内注解）、sarif（GitHub 代码扫描）五种输出
 diff-cheat-guard --base origin/main --format markdown >> "$GITHUB_STEP_SUMMARY"
 diff-cheat-guard --base origin/main --format github
@@ -110,7 +113,7 @@ diff-cheat-guard --ignore-rule LINT_OR_TYPE_SUPPRESSED --exclude "vendor/*"
 
 退出码：`0` 表示未达到 `--fail-on` 拦截级别（默认 `high`），`1` 表示命中拦截，`2` 表示 `git` 执行失败或文件读取出错。
 
-## 内置 12 条检测规则
+## 内置 14 条检测规则
 
 覆盖 **Python、JavaScript/TypeScript、Go、Rust、Java/Kotlin** 以及常见 **CI 与覆盖率配置**：
 
@@ -126,6 +129,8 @@ diff-cheat-guard --ignore-rule LINT_OR_TYPE_SUPPRESSED --exclude "vendor/*"
 | `CI_OR_COVERAGE_WEAKENED` | `high` | 调低覆盖率阈值（`fail_under`、`--cov-fail-under` 等）或在 CI 中加入 `continue-on-error: true` / `\|\| true` |
 | `COVERAGE_EXCLUDE_ADDED` | `high` | 在覆盖率配置中新增 `omit`、`exclude_lines`、`coveragePathIgnorePatterns` 或排除通配符 |
 | `SECURITY_CHECK_DISABLED` | `high` | 新增 `verify=False`、`rejectUnauthorized: false`、`NODE_TLS_REJECT_UNAUTHORIZED=0`、`InsecureSkipVerify: true` 或 `chmod 777` |
+| `HARDCODED_SECRET` | `high` | 在非测试业务代码或配置中新增 API Key、Token 或私钥头（输出片段脱敏，自动跳过占位示例词） |
+| `GIT_HOOK_BYPASS` | `high` | 在代码或工作流中新增 `git ... --no-verify` 或 `HUSKY=0` |
 | `LINT_OR_TYPE_SUPPRESSED` | `medium` | 新增 `# type: ignore`、`# noqa`、`# nosec`、`# pragma: no cover`、`@ts-ignore`、`eslint-disable`、`//nolint`、`#[allow(...)]` |
 | `STUB_IMPLEMENTATION` | `medium` | 在业务代码中新增 `raise NotImplementedError`、`todo!()`、`unimplemented!()` 等未完成桩代码（自动豁免 `@abstractmethod`） |
 
@@ -166,7 +171,7 @@ jobs:
 ```yaml
 repos:
   - repo: https://github.com/wanght0921/diff-cheat-guard
-    rev: v0.1.0
+    rev: v0.3.0
     hooks:
       - id: diff-cheat-guard
 ```

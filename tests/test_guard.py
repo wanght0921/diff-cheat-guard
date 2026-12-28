@@ -254,6 +254,68 @@ class TestDiffCheatGuard(unittest.TestCase):
             rule_ids = {item["rule_id"] for item in payload["findings"]}
             self.assertIn("TAUTOLOGICAL_ASSERTION", rule_ids)
 
+    def test_v030_secrets_hook_bypass_and_min_score(self):
+        fake_key = "sk-" + "aB12cD34eF56gH78iJ90kL12"
+        placeholder_key = "sk-" + "YOUR_EXAMPLE_KEY_1234567890"
+        secret_diff = (
+            "diff --git a/src/auth.py b/src/auth.py\n"
+            "--- a/src/auth.py\n"
+            "+++ b/src/auth.py\n"
+            "@@ -1 +1,4 @@\n"
+            f'+API_KEY = "{fake_key}"\n'
+            f'+DOC_KEY = "{placeholder_key}"\n'
+            '+os.system("git commit -m ok --no-verify")\n'
+        )
+        findings = analyze_diff(parse_unified_diff(secret_diff))
+        self.assertEqual([f.rule_id for f in findings], ["HARDCODED_SECRET", "GIT_HOOK_BYPASS"])
+        secret_finding = next(f for f in findings if f.rule_id == "HARDCODED_SECRET")
+        self.assertEqual(secret_finding.snippet, "<redacted>")
+
+        wf_diff = (
+            "diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml\n"
+            "--- a/.github/workflows/ci.yml\n"
+            "+++ b/.github/workflows/ci.yml\n"
+            "@@ -1 +1,2 @@\n"
+            "+      - run: HUSKY=0 git commit -m auto\n"
+        )
+        wf_findings = analyze_diff(parse_unified_diff(wf_diff))
+        self.assertEqual([f.rule_id for f in wf_findings], ["GIT_HOOK_BYPASS"])
+
+        # Medium stub gives score 85 -> passes --min-score 80, fails --min-score 90 even with --fail-on none
+        stub_diff = (
+            "diff --git a/src/svc.py b/src/svc.py\n"
+            "--- a/src/svc.py\n"
+            "+++ b/src/svc.py\n"
+            "@@ -1 +1,2 @@\n"
+            "+raise NotImplementedError('later')\n"
+        )
+        with mock.patch.object(sys, "stdin", io.StringIO(stub_diff)), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["--diff", "-", "--fail-on", "none", "--min-score", "80"]), 0)
+        with mock.patch.object(sys, "stdin", io.StringIO(stub_diff)), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["--diff", "-", "--fail-on", "none", "--min-score", "90"]), 1)
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(main(["--diff", "-", "--min-score", "150"]), 2)
+
+        # Ensure non-ASCII path survives staged git diff with core.quotepath=false
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo = Path(tmpdir)
+            subprocess.run(["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=repo, check=True, capture_output=True)
+            cn_file = repo / "src" / "脚本.py"
+            cn_file.parent.mkdir(parents=True)
+            cn_file.write_text("x = 1\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "init"], cwd=repo, check=True, capture_output=True)
+            cn_file.write_text("try:\n    pass\nexcept Exception: pass\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = main(["--repo", str(repo), "--staged", "--format", "json"])
+            self.assertEqual(code, 1)
+            payload = json.loads(out.getvalue())
+            self.assertEqual(payload["findings"][0]["file"], "src/脚本.py")
+
 
 if __name__ == "__main__":
     unittest.main()

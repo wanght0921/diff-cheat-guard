@@ -2,6 +2,17 @@
 
 All notable changes to `diff-cheat-guard` are documented in this file.
 
+## [v0.3.0] - 2026-12-28
+
+### Added
+- `HARDCODED_SECRET` rule (high): flags newly added API keys, access tokens, and private key headers in non-test source and config diffs (snippet is redacted, obvious placeholders ignored).
+- `GIT_HOOK_BYPASS` rule (high): flags newly added `git ... --no-verify` or `HUSKY=0` in code and workflow diffs.
+- `--min-score <0-100>` flag (and `min_score` in `.diff-cheat-guard.json`) to gate diffs directly by Verification Integrity Score.
+
+### Fixed
+- Pass `-c core.quotepath=false` to `git diff` so non-ASCII filenames parse cleanly without octal escaping.
+- Updated stale `pre-commit` revision examples in `README.md` and `README_ZH.md` to `v0.3.0`.
+
 ## [v0.2.0] - 2026-12-21
 
 ### Added
