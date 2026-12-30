@@ -145,6 +145,7 @@ SECURITY_DISABLE_PATTERNS = (
 # --- Hardcoded secrets & git hook bypass ---
 SECRET_PATTERNS = (
     (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "Possible hardcoded AWS access key"),
+    (re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"), "Possible hardcoded Google API key"),
     (re.compile(r"\bgh[pousr]_[A-Za-z0-9_]{30,}\b"), "Possible hardcoded GitHub token"),
     (re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\b"), "Possible hardcoded API secret key"),
     (re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{20,}\b"), "Possible hardcoded Slack token"),
