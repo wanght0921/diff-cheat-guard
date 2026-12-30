@@ -2,6 +2,16 @@
 
 All notable changes to `diff-cheat-guard` are documented in this file.
 
+## [v0.4.0] - 2026-12-30
+
+### Added
+- `--init` flag to generate a starter `.diff-cheat-guard.json` config (refuses overwrite with exit code 2).
+- Google API key pattern (`AIza[0-9A-Za-z_-]{35}`) in `HARDCODED_SECRET` (snippet redacted, placeholders ignored).
+
+### Changed
+- Auto-discovery of `.diff-cheat-guard.json` now walks upward from `cwd` / `--repo` and stops at the `.git` root.
+- Updated `pre-commit` examples in `README.md` and `README_ZH.md` to `v0.4.0`.
+
 ## [v0.3.0] - 2026-12-28
 
 ### Added

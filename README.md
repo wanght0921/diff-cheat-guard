@@ -106,7 +106,10 @@ diff-cheat-guard --base origin/main --format markdown >> "$GITHUB_STEP_SUMMARY"
 diff-cheat-guard --base origin/main --format github
 diff-cheat-guard --base origin/main --format sarif > results.sarif
 
-# Load defaults from .diff-cheat-guard.json (or pass --config path/to/config.json)
+# Generate a starter .diff-cheat-guard.json config
+diff-cheat-guard --init
+
+# Load defaults (walks upward to locate .diff-cheat-guard.json, stopping at .git)
 diff-cheat-guard --config .diff-cheat-guard.json --staged
 
 # Ignore specific rules or exclude generated directories
@@ -173,7 +176,7 @@ Add to `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/wanght0921/diff-cheat-guard
-    rev: v0.3.0
+    rev: v0.4.0
     hooks:
       - id: diff-cheat-guard
 ```

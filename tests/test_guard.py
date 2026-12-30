@@ -316,6 +316,44 @@ class TestDiffCheatGuard(unittest.TestCase):
             payload = json.loads(out.getvalue())
             self.assertEqual(payload["findings"][0]["file"], "src/脚本.py")
 
+    def test_v040_init_upward_config_and_google_api_key(self):
+        fake_gkey = "AIza" + "SyA1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q"
+        gkey_diff = (
+            "diff --git a/src/cfg.py b/src/cfg.py\n"
+            "--- a/src/cfg.py\n"
+            "+++ b/src/cfg.py\n"
+            "@@ -1 +1,2 @@\n"
+            f'+MAPS_KEY = "{fake_gkey}"\n'
+        )
+        findings = analyze_diff(parse_unified_diff(gkey_diff))
+        self.assertEqual([f.rule_id for f in findings], ["HARDCODED_SECRET"])
+        self.assertEqual(findings[0].snippet, "<redacted>")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo = Path(tmpdir)
+            (repo / ".git").mkdir()
+            sub = repo / "packages" / "api"
+            sub.mkdir(parents=True)
+            cfg = repo / ".diff-cheat-guard.json"
+
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["--repo", str(repo), "--init"]), 0)
+            self.assertTrue(cfg.is_file())
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(main(["--repo", str(repo), "--init"]), 2)
+
+            cfg.write_text(json.dumps({"ignore_rules": ["LINT_OR_TYPE_SUPPRESSED"]}), encoding="utf-8")
+            patch = (
+                "diff --git a/src/a.py b/src/a.py\n"
+                "--- a/src/a.py\n"
+                "+++ b/src/a.py\n"
+                "@@ -1 +1,2 @@\n"
+                "+x = 1  # noqa\n"
+            )
+            with mock.patch.object(sys, "stdin", io.StringIO(patch)), contextlib.redirect_stdout(io.StringIO()):
+                code = main(["--repo", str(sub), "--diff", "-", "--fail-on", "medium"])
+            self.assertEqual(code, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -15,16 +15,32 @@ from .formatters import format_github, format_json, format_markdown, format_sari
 from .rules import SEVERITY_ORDER, analyze_diff, compute_integrity_score
 
 DEFAULT_CONFIG_NAME = ".diff-cheat-guard.json"
+STARTER_CONFIG = {
+    "fail_on": "high",
+    "min_score": 0,
+    "ignore_rules": [],
+    "exclude": ["vendor/*", "dist/*"],
+}
+
+
+def find_config_path(start_dir: Path | None = None) -> Path | None:
+    """Walk upward from start_dir to locate .diff-cheat-guard.json, stopping at .git root."""
+    current = (start_dir or Path.cwd()).resolve()
+    for directory in (current, *current.parents):
+        candidate = directory / DEFAULT_CONFIG_NAME
+        if candidate.is_file():
+            return candidate
+        if (directory / ".git").exists():
+            break
+    return None
 
 
 def _load_config(config_path: Path | None, repo_dir: Path | None) -> tuple[dict, str | None]:
     target = config_path
     if target is None:
-        base = repo_dir or Path.cwd()
-        candidate = base / DEFAULT_CONFIG_NAME
-        if not candidate.is_file():
+        target = find_config_path(repo_dir)
+        if target is None:
             return {}, None
-        target = candidate
     elif not target.is_file():
         return {}, f"Config file not found: {target}"
 
@@ -131,7 +147,12 @@ def main(argv: list[str] | None = None) -> int:
         "--config",
         type=Path,
         default=None,
-        help="Path to JSON config file (auto-loads .diff-cheat-guard.json if present)",
+        help="Path to JSON config file (walks upward to locate .diff-cheat-guard.json, stopping at .git)",
+    )
+    parser.add_argument(
+        "--init",
+        action="store_true",
+        help="Create a starter .diff-cheat-guard.json config (refuses to overwrite existing file)",
     )
     parser.add_argument(
         "--format",
@@ -173,6 +194,22 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     args = parser.parse_args(argv)
+    if args.init:
+        target_cfg = args.config or ((args.repo or Path.cwd()) / DEFAULT_CONFIG_NAME)
+        if target_cfg.exists():
+            print(f"error: Config file already exists: {target_cfg}", file=sys.stderr)
+            return 2
+        try:
+            target_cfg.write_text(
+                json.dumps(STARTER_CONFIG, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+        except OSError as exc:
+            print(f"error: Failed to write config file {target_cfg}: {exc}", file=sys.stderr)
+            return 2
+        print(f"[INIT] Created config file: {target_cfg}")
+        return 0
+
     config, cfg_err = _load_config(args.config, args.repo)
     if cfg_err is not None:
         print(f"error: {cfg_err}", file=sys.stderr)

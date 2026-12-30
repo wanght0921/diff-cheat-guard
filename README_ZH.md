@@ -104,7 +104,10 @@ diff-cheat-guard --base origin/main --format markdown >> "$GITHUB_STEP_SUMMARY"
 diff-cheat-guard --base origin/main --format github
 diff-cheat-guard --base origin/main --format sarif > results.sarif
 
-# 自动读取根目录 .diff-cheat-guard.json 配置（也可用 --config 指定）
+# 生成初始 .diff-cheat-guard.json 配置文件
+diff-cheat-guard --init
+
+# 自动从当前目录向上查找 .diff-cheat-guard.json（遇 .git 停止，也可用 --config 指定）
 diff-cheat-guard --config .diff-cheat-guard.json --staged
 
 # 临时跳过指定规则或排除生成目录
@@ -171,7 +174,7 @@ jobs:
 ```yaml
 repos:
   - repo: https://github.com/wanght0921/diff-cheat-guard
-    rev: v0.3.0
+    rev: v0.4.0
     hooks:
       - id: diff-cheat-guard
 ```
